@@ -53,3 +53,32 @@ Press Ctrl+C to exit the logs.
 docker stop notes-api
 docker rm notes-api
 ```
+
+## Run with Compose
+
+From the repository root, copy `.env.example` to `.env` if you do not
+already have one. Set a unique URL-safe password before the first start.
+Keep `.env` private. The example uses `notes` as both user and database.
+
+```bash
+docker compose up -d --build
+docker compose ps
+curl http://127.0.0.1:8000/version
+curl http://127.0.0.1:8000/ready
+docker compose logs -f app
+```
+
+Wait for the database to be healthy. The API should report version
+`0.4.0` and a ready status. Press Ctrl+C to leave the logs.
+
+To inspect the database, run `docker compose --profile tools up -d`.
+Open private port 8081 and select PostgreSQL. Use server `db` and the
+credentials in `.env`. Open the `notes` table to inspect its rows.
+
+Use `docker compose down` to remove the containers and network while
+keeping the named PostgreSQL volume. If Adminer is active, use
+`docker compose --profile tools down` to stop all three services.
+
+**Data loss:** `docker compose down -v` also removes the project's
+declared named volumes and attached anonymous volumes. Only use it
+when the database contents are disposable.
