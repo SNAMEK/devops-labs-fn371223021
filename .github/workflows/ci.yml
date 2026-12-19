@@ -34,3 +34,24 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
       - run: pytest -v
+
+  build:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t notes-api:${{ github.sha }} .
+      - name: Smoke test
+        run: |
+          app="lab5-app-${{ github.run_id }}-$$"
+          docker run -d --name "$app" -p 8000:8000 notes-api:${{ github.sha }}
+          trap 'docker rm -f "$app" >/dev/null' EXIT
+          for _ in $(seq 1 20); do
+            if curl -fsS http://localhost:8000/health; then
+              echo
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs "$app"
+          exit 1
