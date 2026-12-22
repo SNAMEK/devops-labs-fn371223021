@@ -1,0 +1,5 @@
+---
+db_name: notes
+db_user: notes
+# The controller keeps a stable, URL-safe lab password outside the repository.
+db_password: "{{ lookup('ansible.builtin.password', '~/.ansible/notes-lab7-password', length=32, chars=['ascii_letters', 'digits']) }}"
