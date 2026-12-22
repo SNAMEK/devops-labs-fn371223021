@@ -2,6 +2,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 
 jobs:
@@ -38,16 +39,28 @@ jobs:
   build:
     needs: test
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v7
-      - run: docker build -t notes-api:${{ github.sha }} .
+      - name: Set lowercase image name
+        shell: bash
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - name: Build the Notes API
+        run: |
+          docker build --pull \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            -t "$IMAGE:$GITHUB_SHA" .
       - name: Smoke test
         run: |
-          app="lab5-app-${{ github.run_id }}-$$"
-          docker run -d --name "$app" -p 8000:8000 notes-api:${{ github.sha }}
+          app="lab6-$GITHUB_RUN_ID-$$"
+          docker run -d --name "$app" -p 127.0.0.1:8000:8000 "$IMAGE:$GITHUB_SHA"
           trap 'docker rm -f "$app" >/dev/null' EXIT
-          for _ in $(seq 1 20); do
-            if curl -fsS http://localhost:8000/health; then
+          for i in {1..25}; do
+            if curl -fsS http://127.0.0.1:8000/health; then
               echo
               exit 0
             fi
@@ -55,3 +68,25 @@ jobs:
           done
           docker logs "$app"
           exit 1
+      - name: Scan for vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ github.sha }}
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Push to GitHub Container Registry
+        if: github.event_name == 'push'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$GITHUB_SHA"
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:latest"
+            docker push "$IMAGE:latest"
+          elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:$GITHUB_REF_NAME"
+            docker push "$IMAGE:$GITHUB_REF_NAME"
+          fi
