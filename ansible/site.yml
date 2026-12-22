@@ -12,3 +12,58 @@
         state: present
         update_cache: true
         cache_valid_time: 3600
+
+- name: Configure PostgreSQL 17
+  hosts: db
+  become: true
+  tasks:
+    - name: Install PostgreSQL and the Python adapter
+      ansible.builtin.apt:
+        name:
+          - postgresql
+          - python3-psycopg2
+        state: present
+
+    - name: Listen on the lab network
+      ansible.builtin.lineinfile:
+        path: /etc/postgresql/17/main/postgresql.conf
+        regexp: '^\s*#?\s*listen_addresses\s*='
+        line: "listen_addresses = '*'"
+      notify: Restart PostgreSQL
+
+    - name: Require SCRAM for IPv4 clients on the isolated lab network
+      ansible.builtin.lineinfile:
+        path: /etc/postgresql/17/main/pg_hba.conf
+        regexp: '^\s*host\s+all\s+all\s+0\.0\.0\.0/0\s+'
+        line: "host all all 0.0.0.0/0 scram-sha-256"
+      notify: Restart PostgreSQL
+
+    - name: Ensure PostgreSQL is running
+      ansible.builtin.service:
+        name: postgresql
+        state: started
+        enabled: true
+
+    - name: Apply network changes before creating the database
+      ansible.builtin.meta: flush_handlers
+
+    - name: Create the application role
+      become_user: postgres
+      community.postgresql.postgresql_user:
+        name: "{{ db_user }}"
+        password: "{{ db_password }}"
+        state: present
+      no_log: true
+
+    - name: Create the database owned by the application role
+      become_user: postgres
+      community.postgresql.postgresql_db:
+        name: "{{ db_name }}"
+        owner: "{{ db_user }}"
+        state: present
+
+  handlers:
+    - name: Restart PostgreSQL
+      ansible.builtin.service:
+        name: postgresql
+        state: restarted
