@@ -67,3 +67,70 @@
       ansible.builtin.service:
         name: postgresql
         state: restarted
+
+- name: Deploy the Notes API
+  hosts: web
+  become: true
+  vars:
+    database_url: "postgresql://{{ db_user }}:{{ db_password }}@db:5432/{{ db_name }}"
+    notes_repo: "https://github.com/SNAMEK/devops-labs-fn371223021.git"
+  tasks:
+    - name: Install Python tooling and Git
+      ansible.builtin.apt:
+        name:
+          - python3-venv
+          - python3-packaging
+          - git
+        state: present
+
+    - name: Transfer the Git bundle when anonymous cloning is unavailable
+      ansible.builtin.copy:
+        src: "{{ notes_bundle }}"
+        dest: /root/notes-lab7.bundle
+        mode: "0600"
+      when: notes_bundle is defined
+
+    - name: Extract a private Git mirror for this revision
+      ansible.builtin.command:
+        cmd: "git clone --bare /root/notes-lab7.bundle /root/notes-{{ notes_revision }}.git"
+        creates: "/root/notes-{{ notes_revision }}.git/HEAD"
+      when: notes_bundle is defined
+
+    - name: Check out the Notes repository
+      ansible.builtin.git:
+        repo: "{{ ('/root/notes-' ~ notes_revision ~ '.git') if notes_bundle is defined else notes_repo }}"
+        dest: /opt/notes
+        version: main
+      environment:
+        GIT_TERMINAL_PROMPT: "0"
+      notify: Restart notes
+
+    - name: Install the Notes requirements
+      ansible.builtin.pip:
+        requirements: /opt/notes/requirements.txt
+        virtualenv: /opt/notes/.venv
+        virtualenv_command: python3 -m venv
+
+    - name: Render the Notes service
+      ansible.builtin.template:
+        src: templates/notes.service.j2
+        dest: /etc/systemd/system/notes.service
+        owner: root
+        group: root
+        mode: "0600"
+      diff: false
+      notify: Restart notes
+
+    - name: Enable and start notes
+      ansible.builtin.systemd:
+        name: notes
+        state: started
+        enabled: true
+        daemon_reload: true
+
+  handlers:
+    - name: Restart notes
+      ansible.builtin.systemd:
+        name: notes
+        state: restarted
+        daemon_reload: true
