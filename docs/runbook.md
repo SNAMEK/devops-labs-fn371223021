@@ -82,3 +82,28 @@ keeping the named PostgreSQL volume. If Adminer is active, use
 **Data loss:** `docker compose down -v` also removes the project's
 declared named volumes and attached anonymous volumes. Only use it
 when the database contents are disposable.
+
+## Deploy a published Notes image
+
+Use the Lab 4 PostgreSQL settings in the local `.env` file.
+Sign in to GHCR first if the package is private.
+
+```bash
+docker compose -f compose.prod.yaml pull
+docker compose -f compose.prod.yaml up -d --no-build --wait
+curl -fsS http://localhost:8000/ready
+```
+
+To select a release, set `APP_TAG` to its published version.
+For a rollback, set it to the full SHA of an earlier successful image.
+
+```bash
+export APP_TAG=v0.6.0
+docker compose -f compose.prod.yaml pull app
+docker compose -f compose.prod.yaml up -d --no-build --wait app
+docker compose -f compose.prod.yaml ps
+unset APP_TAG
+```
+
+After changing the image, check `/ready` and confirm a saved note is
+still present. Keep the same Compose project and the `notes_data` volume.
