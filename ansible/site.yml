@@ -1,0 +1,14 @@
+---
+- name: Prepare all four servers
+  hosts: all
+  become: true
+  tasks:
+    - name: Install shared packages
+      ansible.builtin.apt:
+        name:
+          - curl
+          - ca-certificates
+          - acl
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
