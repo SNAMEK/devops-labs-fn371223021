@@ -27,3 +27,7 @@ site/
 
 .env
 !.env.example
+
+.terraform/
+
+*.tfstate*
